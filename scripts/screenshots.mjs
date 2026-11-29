@@ -14,9 +14,11 @@ const MAX_WIDTH = 2000;
 
 async function scenes(theme) {
   const workspace = mkdtempSync(join(tmpdir(), 'card-spy-shots-'));
+  const userData = mkdtempSync(join(tmpdir(), 'card-spy-shots-data-'));
   const app = await electron.launch({
     executablePath: electronPath,
-    args: [root],
+    // A fresh settings folder too, so the pictures don't depend on this machine's (MCP on or off).
+    args: [root, `--user-data-dir=${userData}`],
     cwd: root,
     env: { ...process.env, CARDSPY_WORKSPACE: workspace, CARDSPY_PCSC: 'off' },
   });
@@ -89,6 +91,7 @@ async function scenes(theme) {
 
   await app.close();
   rmSync(workspace, { recursive: true, force: true });
+  rmSync(userData, { recursive: true, force: true });
 }
 
 for (const theme of ['dark', 'light']) await scenes(theme);
