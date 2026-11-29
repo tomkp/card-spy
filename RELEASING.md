@@ -26,6 +26,8 @@ Releases are built by GitHub Actions ([`release.yml`](.github/workflows/release.
    - Edit the generated notes into something worth reading: features, fixes, anything people need to know.
 6. Publish the release.
 
+Publishing is what sends the release to people: installed copies look for the latest published release, download it and install it when they next quit (see `src/main/updates.ts`). They never see a draft. They find the files through `latest.yml`, `latest-mac.yml` and `latest-linux.yml`, and on macOS update from the `.zip`, so leave those in the release along with the `.blockmap` files.
+
 If a build fails, fix it on `master`. Then delete the draft release and the tag (`git push origin :refs/tags/vX.Y.Z` and `git tag -d vX.Y.Z`), and tag again.
 
 To try the pipeline without releasing anything, run the **Release** workflow by hand (**Actions → Release → Run workflow**). It builds the installers as downloadable workflow artifacts and publishes nothing.

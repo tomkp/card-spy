@@ -96,6 +96,12 @@ Card Spy has to be running for the agent to reach it.
 
 Whether it is on, the token and the port are in `mcp.json` in the app's data folder (`~/Library/Application Support/Card Spy` on macOS); change `port` there if 7816 is taken.
 
+## Updates
+
+An installed copy keeps itself up to date. It looks on GitHub for a new release shortly after it starts and every six hours after that, downloads one in the background, and installs it when you quit. The status bar says when a version is ready, and clicking it restarts into it straight away. **Check for Updates…** is in the Card Spy menu on macOS and the Help menu elsewhere.
+
+A `.deb` install can't replace itself, so there the status bar links to the download instead. A copy run from source doesn't check at all.
+
 ## Releases and the website
 
 Releases are built by GitHub Actions when a version tag is pushed; [RELEASING.md](RELEASING.md) has the steps and the one-time signing setup. The website is `site/`, published by the Pages workflow. Its screenshots come from `npm run build && npm run screenshots`, which uses only the demo virtual cards. Quit Card Spy first: one scene turns the MCP server on, on its usual port. The app icon is `build/icon.svg`; run `npm run icons` after changing it.
@@ -108,7 +114,7 @@ src/shared/        pure TypeScript, no Node or DOM: runs in main, renderer and t
   commands, exchange, emv-flow                         building and sending common commands
   explorer/                                            card exploration, producing a tree
   virtual/                                             virtual card format, simulator, recorder, demo cards
-src/main/          Electron main: readers (PC/SC + virtual), trace, workspace files, IPC
+src/main/          Electron main: readers (PC/SC + virtual), trace, workspace files, updates, IPC
 src/preload/       the `window.cardspy` bridge (sandboxed, context-isolated)
 src/renderer/      React UI, Monaco editor, script runner (a web worker per run)
 examples/          example scripts, type-checked against the script API

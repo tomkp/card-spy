@@ -285,6 +285,18 @@ input {
   opacity: 1;
 }
 
+a.statusbar-link {
+  text-decoration: none;
+}
+
+.update-ready {
+  color: var(--accent);
+}
+
+.update-failed {
+  color: var(--warn);
+}
+
 .statusbar .grow {
   flex: 1;
   overflow: hidden;

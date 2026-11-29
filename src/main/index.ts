@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Channels } from '@shared/channels';
@@ -6,6 +7,8 @@ import icon from '../../resources/icon.png?asset';
 import type { AgentScriptRequest, AgentScriptResult, ExchangeSource } from '@shared/types';
 import { DeviceManager } from './devices';
 import { McpService } from './mcp/service';
+import { buildMenu } from './menu';
+import { Updater } from './updates';
 import { Workspace } from './workspace';
 
 const devices = new DeviceManager();
@@ -20,6 +23,19 @@ const mcp = new McpService({
   file: join(app.getPath('userData'), 'mcp.json'),
   version: app.getVersion(),
 });
+
+/**
+ * Only an installed copy can update itself. On Linux that means the AppImage: a .deb needs root to
+ * replace, so there the user is told about a new version and downloads it themselves.
+ */
+const updater = app.isPackaged
+  ? new Updater({
+      source: autoUpdater,
+      version: app.getVersion(),
+      canInstall: process.platform !== 'linux' || Boolean(process.env.APPIMAGE),
+      downloadUrl: 'https://github.com/tomkp/card-spy/releases/latest',
+    })
+  : undefined;
 
 /** Scripts an agent asked for that a window is running, by request id. */
 const scripts = new Map<number, (result: AgentScriptResult) => void>();
@@ -117,6 +133,8 @@ function registerIpc(): void {
     scripts.get(id)?.(result);
     scripts.delete(id);
   });
+  ipcMain.handle(Channels.getUpdateStatus, () => updater?.status() ?? { state: 'idle' });
+  ipcMain.handle(Channels.installUpdate, () => updater?.install());
   ipcMain.handle(Channels.getMcpStatus, () => mcp.status());
   ipcMain.handle(
     Channels.configureMcp,
@@ -136,9 +154,18 @@ app.whenReady().then(async () => {
   devices.on('readers', (readers) => broadcast(Channels.readersChanged, readers));
   devices.on('trace', (entry) => broadcast(Channels.traceEntry, entry));
   mcp.on('changed', (status) => broadcast(Channels.mcpChanged, status));
+  updater?.on('changed', (status) => broadcast(Channels.updateChanged, status));
+  Menu.setApplicationMenu(
+    buildMenu({
+      checkForUpdates: updater && (() => void updater.check(true)),
+      homepage: 'https://tomkp.github.io/card-spy/',
+      issues: 'https://github.com/tomkp/card-spy/issues',
+    }),
+  );
   createWindow();
   await devices.start();
   await mcp.start();
+  updater?.start();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -150,6 +177,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => {
+  updater?.stop();
   void mcp.stop();
   devices.stop();
 });
