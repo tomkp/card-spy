@@ -41,7 +41,7 @@ Card Spy has a [Model Context Protocol](https://modelcontextprotocol.io) server,
 It is off until you turn it on: click **MCP** in the status bar. The dialog gives the command that adds it to Claude Code; any client that speaks MCP over HTTP can use the same URL and `Authorization` header.
 
 - It listens on `127.0.0.1:7816` only, and a request needs the token from the dialog. Web pages are turned away.
-- Cards in hardware readers are read-only to an agent unless you allow more in the dialog: a command that could change a card (VERIFY with a PIN, a write, GENERATE AC, anything it doesn't know) isn't sent. Virtual cards take any command.
+- Cards in hardware readers are read-only to an agent unless you allow more in the dialog: a command that could change a card (VERIFY with a PIN, a write, GENERATE AC, anything it doesn't know) isn't sent. Virtual cards take any command. GET PROCESSING OPTIONS is let through, as nothing much can be read from a payment card without it: it advances the card's transaction counter by one, and exploring a card sends it once per payment application.
 - What an agent reads from a card goes to the company that runs its model.
 
 The settings, token and port are in `mcp.json` in the app's data folder (`~/Library/Application Support/Card Spy` on macOS); change `port` there if 7816 is taken.

@@ -31,6 +31,8 @@ export const INSTRUCTIONS = [
   'A card in a hardware reader is real: by default only commands that read are sent to it, and',
   'only the user can change that, in the MCP dialog of the app. Cards in the virtual reader take',
   'any command, so try things there first.',
+  'GET PROCESSING OPTIONS counts as a read although it advances the transaction counter of a',
+  'payment card by one each time; explore_card sends it once per payment application.',
   'Data read from a real card can be personal (a card number, a name): repeat it only as far',
   'as the task needs.',
 ].join(' ');
@@ -182,9 +184,11 @@ export function createTools(ctx: ToolContext): McpTool[] {
       title: 'Explore the card',
       description:
         'Reads everything Card Spy understands from a card and returns it as an outline: the ATR, the UID of contactless cards, EMV payment applications with their records, NFC Type 2 tag memory and NDEF, and a scan for well-known applications (PIV, OpenPGP, FIDO and others). ' +
-        'It sends many APDUs and only reads. Long values are shortened; use transmit to read one in full.',
+        "It sends many APDUs and writes nothing, but on a payment card it sends GET PROCESSING OPTIONS to each payment application, and each one advances the card's transaction counter (ATC) by one. That is harmless, but say so when the card is real. " +
+        'Long values are shortened; use transmit to read one in full.',
       inputSchema: { type: 'object', properties: { ...READER_ARG } },
-      readOnly: true,
+      // Not marked read-only, because of the counter: a client should ask before running it.
+      readOnly: false,
       call: async (args) => {
         const reader = cardIn(args);
         const root = await exploreCard({

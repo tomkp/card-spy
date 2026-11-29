@@ -177,6 +177,14 @@ describe('MCP server', () => {
       'decode_ndef',
     ]);
     for (const tool of tools) expect(tool.inputSchema.type).toBe('object');
+    // Exploring moves a payment card's transaction counter, so a client should ask first.
+    const hints = Object.fromEntries(
+      tools.map((t: { name: string; annotations: { readOnlyHint: boolean } }) => [
+        t.name,
+        t.annotations.readOnlyHint,
+      ]),
+    );
+    expect(hints).toMatchObject({ explore_card: false, list_readers: true, get_trace: true });
   });
 
   it('works a virtual card: insert, send, explore, read the trace', async () => {
