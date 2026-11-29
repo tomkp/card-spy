@@ -8,7 +8,7 @@ import { parseNdefMessage, type NdefRecord } from '@shared/ndef';
 import { readOnlyRefusal } from '@shared/read-only';
 import { describeSw } from '@shared/sw';
 import { looksLikeTlv } from '@shared/tlv';
-import type { CardInfo, ReaderInfo, TraceEntry } from '@shared/types';
+import type { CardInfo, ExchangeEntry, ReaderInfo, TraceEntry } from '@shared/types';
 import { recordVirtualCard, sessionExchanges } from '@shared/virtual/recorder';
 import type { DeviceManager } from '../devices';
 import type { Workspace } from '../workspace';
@@ -202,7 +202,7 @@ export function createTools(ctx: ToolContext): McpTool[] {
       name: 'get_trace',
       title: 'Read the trace',
       description:
-        'Returns the latest entries of the trace: every APDU exchanged (by the user, scripts, the explorer or you), card and reader events, and PC/SC errors. Oldest first.',
+        'Returns the latest entries of the trace: every APDU exchanged (by the user, scripts, the explorer or you), card and reader events, and PC/SC errors. Oldest first. A PIN or key in a command you did not send is hidden.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -437,8 +437,27 @@ function traceLine(entry: TraceEntry): string {
   const answer = entry.response ?? `failed: ${entry.error ?? 'no response'}`;
   return (
     `#${entry.id} ${clock(entry.startedAt)} ${entry.readerName} [${entry.source}] ` +
-    `${detail ? `${name} ${detail}` : name}\n  > ${entry.command}\n  < ${answer}`
+    `${detail ? `${name} ${detail}` : name}\n  > ${withoutSecret(entry)}\n  < ${answer}`
   );
+}
+
+/**
+ * The command of a trace entry, without the PIN or key in one the agent didn't send itself. The
+ * user may have typed a real PIN at the console, and what an agent reads leaves this computer.
+ */
+function withoutSecret(entry: ExchangeEntry): string {
+  const command = fromHex(entry.command);
+  if (entry.source === 'mcp' || command.length <= 5) return entry.command;
+  const [cla, ins] = [command[0]!, command[1]!];
+  const secret =
+    cla === 0xff
+      ? ins === 0x82 // LOAD KEY
+      : ins === 0x20 || // VERIFY
+        ins === 0x21 ||
+        ins === 0x24 || // CHANGE REFERENCE DATA
+        ins === 0x2c; // RESET RETRY COUNTER
+  if (!secret) return entry.command;
+  return `${toHex(command.subarray(0, 4))} (${command.length - 4} bytes hidden: a PIN or key not sent by you)`;
 }
 
 /** Time of day, UTC, to the millisecond. */

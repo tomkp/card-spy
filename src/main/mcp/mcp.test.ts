@@ -26,7 +26,7 @@ afterEach(async () => {
 });
 
 /** A running MCP service on a free port, with a hardware reader "R" holding a card. */
-async function setup(settings: { allowWrites?: boolean } = {}) {
+async function setup() {
   const pcsc = new FakeDevices();
   const smartcard = {
     Devices: class {
@@ -68,7 +68,7 @@ async function setup(settings: { allowWrites?: boolean } = {}) {
   // Port 0 takes a free one; the default could belong to a running Card Spy.
   const saved = JSON.parse(await readFile(file, 'utf8'));
   await service.stop();
-  await writeFile(file, JSON.stringify({ ...saved, ...settings, enabled: true, port: 0 }));
+  await writeFile(file, JSON.stringify({ ...saved, enabled: true, port: 0 }));
   const status = await service.start();
 
   let nextId = 1;
@@ -272,6 +272,39 @@ describe('MCP server', () => {
     expect(sent).toEqual(['0020008008241234FFFFFFFFFF']);
     await service.configure({ allowWrites: false });
     expect((await call('transmit', { reader: 'R', apdu: '00D6000002CAFE' })).isError).toBe(true);
+  });
+
+  it('forgets that writes were allowed when the app starts again', async () => {
+    const { service, file, devices } = await setup();
+    await service.configure({ allowWrites: true });
+    expect(await readFile(file, 'utf8')).not.toContain('allowWrites');
+    await service.stop();
+    const again = new McpService({
+      devices,
+      workspace: new Workspace(join(file, '..', 'workspace')),
+      workspaceChanged: () => {},
+      file,
+      version: '1.2.3',
+    });
+    cleanups.push(() => again.stop());
+    expect(await again.start()).toMatchObject({ enabled: true, running: true, allowWrites: false });
+  });
+
+  it('hides a PIN the user sent from an agent reading the trace', async () => {
+    const { call, devices, service } = await setup();
+    const session = devices.listReaders().find((r) => r.name === 'R')!.card!.session;
+    const pin = '0020008008241234FFFFFFFFFF';
+    await devices.transmit('pcsc:R', session, pin, 'console');
+    await devices.transmit('pcsc:R', session, '00B2010C00', 'console');
+    const trace = (await call('get_trace')).text;
+    expect(trace).not.toContain('241234');
+    expect(trace).toContain('> 00200080 (9 bytes hidden: a PIN or key not sent by you)');
+    expect(trace).toContain('> 00B2010C00');
+
+    // Its own it may see: it knows it already.
+    await service.configure({ allowWrites: true });
+    await call('transmit', { reader: 'R', apdu: pin });
+    expect((await call('get_trace', { limit: 1 })).text).toContain(`> ${pin}`);
   });
 
   it('picks the only reader with a card, and asks which when there are two', async () => {

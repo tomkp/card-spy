@@ -7,7 +7,6 @@ import { createTools, INSTRUCTIONS, type ToolContext } from './tools';
 
 interface Settings {
   enabled: boolean;
-  allowWrites: boolean;
   /** Kept between runs, so an agent set up once keeps working. */
   token: string;
   port: number;
@@ -23,10 +22,14 @@ export interface McpServiceOptions extends Omit<ToolContext, 'allowWrites'> {
 export class McpService extends EventEmitter<{ changed: [McpStatus] }> {
   private settings: Settings = {
     enabled: false,
-    allowWrites: false,
     token: '',
     port: MCP_DEFAULT_PORT,
   };
+  /**
+   * Whether commands that can change a card may go to a hardware reader. Not kept between runs:
+   * left on and forgotten, it would leave real cards open to any agent from then on.
+   */
+  private allowWrites = false;
   private server?: McpServer;
   private port?: number;
   private error?: string;
@@ -43,7 +46,6 @@ export class McpService extends EventEmitter<{ changed: [McpStatus] }> {
       try {
         const saved = JSON.parse(await readFile(this.options.file, 'utf8')) as Partial<Settings>;
         if (typeof saved.enabled === 'boolean') this.settings.enabled = saved.enabled;
-        if (typeof saved.allowWrites === 'boolean') this.settings.allowWrites = saved.allowWrites;
         if (typeof saved.token === 'string') this.settings.token = saved.token;
         if (Number.isInteger(saved.port)) this.settings.port = saved.port!;
       } catch {
@@ -58,11 +60,11 @@ export class McpService extends EventEmitter<{ changed: [McpStatus] }> {
   }
 
   status(): McpStatus {
-    const { enabled, allowWrites, token } = this.settings;
+    const { enabled, token } = this.settings;
     const port = this.port ?? this.settings.port;
     return {
       enabled,
-      allowWrites,
+      allowWrites: this.allowWrites,
       running: this.server !== undefined,
       url: `http://127.0.0.1:${port}${MCP_PATH}`,
       token,
@@ -73,7 +75,7 @@ export class McpService extends EventEmitter<{ changed: [McpStatus] }> {
   configure(change: { enabled?: boolean; allowWrites?: boolean }): Promise<McpStatus> {
     return this.enqueue(async () => {
       if (typeof change.enabled === 'boolean') this.settings.enabled = change.enabled;
-      if (typeof change.allowWrites === 'boolean') this.settings.allowWrites = change.allowWrites;
+      if (typeof change.allowWrites === 'boolean') this.allowWrites = change.allowWrites;
       await this.save();
       await this.apply();
     });
@@ -107,7 +109,7 @@ export class McpService extends EventEmitter<{ changed: [McpStatus] }> {
         devices: this.options.devices,
         workspace: this.options.workspace,
         workspaceChanged: this.options.workspaceChanged,
-        allowWrites: () => this.settings.allowWrites,
+        allowWrites: () => this.allowWrites,
       }),
     });
     try {

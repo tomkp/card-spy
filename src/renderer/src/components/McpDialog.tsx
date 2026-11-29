@@ -97,7 +97,8 @@ export function McpDialogHost() {
             Allow commands that can change a card in a hardware reader
             <small>
               While this is off, only commands that read go to a real card: a wrong PIN or a write
-              can't be undone. Virtual cards take any command.
+              can't be undone. Virtual cards take any command. This is turned off again each time
+              Card Spy starts.
             </small>
           </span>
         </label>
