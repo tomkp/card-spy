@@ -106,6 +106,31 @@ export interface McpStatus {
 
 export const MCP_DEFAULT_PORT = 7816;
 
+/** A script an agent asked for. It runs in the window, like the user's own, where it can be seen. */
+export interface AgentScriptRequest {
+  id: number;
+  /** Shown while it runs: a workspace script's name, or a stand-in for code the agent sent. */
+  name: string;
+  code: string;
+  reader: ReaderInfo;
+  /** The `CardInfo.session` of the card to run against. */
+  session: number;
+  /** The run is stopped when it takes longer. */
+  timeoutMs: number;
+}
+
+export interface AgentScriptResult {
+  /** What the script logged, in order. */
+  output: Array<{ text: string; level: 'info' | 'error' }>;
+  error?: string;
+  /** Line of the script the error came from. */
+  line?: number;
+  durationMs: number;
+  /** The user stopped it. */
+  stopped?: boolean;
+  timedOut?: boolean;
+}
+
 /** Everything the renderer can ask of the main process. Exposed as `window.cardspy` by the preload. */
 export interface CardSpyApi {
   listReaders(): Promise<ReaderInfo[]>;
@@ -144,6 +169,9 @@ export interface CardSpyApi {
   getMcpStatus(): Promise<McpStatus>;
   configureMcp(change: { enabled?: boolean; allowWrites?: boolean }): Promise<McpStatus>;
   onMcpChanged(listener: (status: McpStatus) => void): () => void;
+  /** An agent wants a script run; answer with `scriptFinished` and the request's id. */
+  onRunScript(listener: (request: AgentScriptRequest) => void): () => void;
+  scriptFinished(id: number, result: AgentScriptResult): Promise<void>;
 }
 
 export const VIRTUAL_READER_ID = 'virtual:0';

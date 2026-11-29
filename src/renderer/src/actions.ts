@@ -4,12 +4,19 @@ import { sendWithResponses } from '@shared/exchange';
 import { exploreCard } from '@shared/explorer/explore';
 import { fromHex, toHex } from '@shared/hex';
 import { describeSw, type SwSeverity } from '@shared/sw';
-import type { CardInfo, ExchangeSource, ReaderInfo, TraceEntry } from '@shared/types';
+import type {
+  AgentScriptRequest,
+  AgentScriptResult,
+  CardInfo,
+  ExchangeSource,
+  ReaderInfo,
+  TraceEntry,
+} from '@shared/types';
 import { VIRTUAL_READER_ID } from '@shared/types';
 import { recordVirtualCard, sessionExchanges } from '@shared/virtual/recorder';
 import { parseConsoleCommand } from './console-command';
 import { pickReader } from './reader-choice';
-import { errorText, ScriptRun } from './scripting/runner';
+import { errorText, ScriptRun, type RunResult } from './scripting/runner';
 import { appendOutput, get, openScript, scriptContent, selectedReader, set } from './store';
 
 const api = window.cardspy;
@@ -52,6 +59,9 @@ export async function init(): Promise<void> {
   });
 
   api.onWorkspaceChanged(() => void refreshWorkspace());
+  api.onRunScript((request) => {
+    void runAgentScript(request).then((result) => api.scriptFinished(request.id, result));
+  });
 
   const [, , workspace] = await Promise.all([
     api.listReaders().then(readersChanged),
@@ -211,15 +221,71 @@ export function runScript(name: string, step = false): void {
     done: (result) => {
       current = undefined;
       set({ run: undefined });
-      const time = `${Math.round(result.durationMs)} ms`;
-      if (result.stopped) appendOutput(`■ Stopped after ${time}`, 'system');
-      else if (result.error) {
-        appendOutput(`✖ ${result.error}${result.line ? ` (line ${result.line})` : ''}`, 'error');
-        if (result.line) set((s) => ({ errorLines: { ...s.errorLines, [name]: result.line! } }));
-      } else appendOutput(`✔ Done in ${time}`, 'system');
+      reportRun(result);
+      if (result.error && result.line)
+        set((s) => ({ errorLines: { ...s.errorLines, [name]: result.line! } }));
     },
   });
   set({ run: { script: name, readerId: reader.id } });
+}
+
+/** Says in the output how a run ended. */
+function reportRun(result: RunResult, stoppedBecause = 'Stopped'): void {
+  const time = `${Math.round(result.durationMs)} ms`;
+  if (result.stopped) appendOutput(`■ ${stoppedBecause} after ${time}`, 'system');
+  else if (result.error)
+    appendOutput(`✖ ${result.error}${result.line ? ` (line ${result.line})` : ''}`, 'error');
+  else appendOutput(`✔ Done in ${time}`, 'system');
+}
+
+/**
+ * Runs a script for an agent, as the user's own run: in the same worker, shown in the output, and
+ * stopped by the same button. One script runs at a time, so it is refused while another is running.
+ * Its APDUs are tagged "mcp", which the main process holds to the agent's limits.
+ */
+export function runAgentScript(request: AgentScriptRequest): Promise<AgentScriptResult> {
+  const { name, reader } = request;
+  if (current) {
+    return Promise.resolve({
+      output: [],
+      error: 'Another script is running in Card Spy; wait for it or ask the user to stop it',
+      durationMs: 0,
+    });
+  }
+  const output: AgentScriptResult['output'] = [];
+  set({ bottomTab: 'output' });
+  appendOutput(`▶ ${name} on ${reader.name}, run by an agent`, 'system');
+  return new Promise((resolve) => {
+    let timedOut = false;
+    const run = new ScriptRun(
+      request.code,
+      reader,
+      request.session,
+      false,
+      {
+        log: (text, level) => {
+          output.push({ text, level });
+          appendOutput(text, level);
+        },
+        // Never asked to step, so it never pauses.
+        paused: () => run.resume(false),
+        done: (result) => {
+          clearTimeout(timer);
+          current = undefined;
+          set({ run: undefined });
+          reportRun(result, timedOut ? 'Timed out' : 'Stopped');
+          resolve({ output, ...result, ...(timedOut ? { timedOut } : {}) });
+        },
+      },
+      'mcp',
+    );
+    current = run;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      run.stop();
+    }, request.timeoutMs);
+    set({ run: { script: name, readerId: reader.id } });
+  });
 }
 
 export function resumeScript(step: boolean): void {

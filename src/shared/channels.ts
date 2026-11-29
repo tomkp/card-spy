@@ -20,4 +20,6 @@ export const Channels = {
   getMcpStatus: 'mcp:status',
   configureMcp: 'mcp:configure',
   mcpChanged: 'mcp:changed',
+  runScript: 'script:run',
+  scriptFinished: 'script:finished',
 } as const;

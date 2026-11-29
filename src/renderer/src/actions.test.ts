@@ -1,18 +1,38 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReaderInfo, TraceEntry } from '@shared/types';
-import type { RunCallbacks } from './scripting/runner';
+import type {
+  AgentScriptRequest,
+  AgentScriptResult,
+  ExchangeSource,
+  ReaderInfo,
+  TraceEntry,
+} from '@shared/types';
+import type { RunCallbacks, RunResult } from './scripting/runner';
 
 // actions.ts reads window.cardspy when it loads, so the fake API is in place before it's imported.
 const fake = vi.hoisted(() => {
   const fake = {
     readersChanged: (_readers: ReaderInfo[]) => {},
     traced: (_entry: TraceEntry) => {},
-    runs: [] as Array<{ reader: ReaderInfo; session: number; cardRemoved: () => void }>,
+    runScript: (_request: AgentScriptRequest) => {},
+    runs: [] as Array<{
+      reader: ReaderInfo;
+      session: number;
+      source?: ExchangeSource;
+      cardRemoved: () => void;
+      stop: () => void;
+      log: (text: string) => void;
+      finish: (result: RunResult) => void;
+    }>,
     api: {
       listReaders: vi.fn(async (): Promise<ReaderInfo[]> => []),
       getTrace: vi.fn(async (): Promise<TraceEntry[]> => []),
       listWorkspace: vi.fn(async () => ({ root: '', scripts: [], cards: [] })),
       onWorkspaceChanged: vi.fn((_listener: () => void) => () => {}),
+      onRunScript: vi.fn((listener: (request: AgentScriptRequest) => void) => {
+        fake.runScript = listener;
+        return () => {};
+      }),
+      scriptFinished: vi.fn(async (_id: number, _result: AgentScriptResult) => {}),
       onReadersChanged: vi.fn((listener: (readers: ReaderInfo[]) => void) => {
         fake.readersChanged = listener;
         return () => {};
@@ -37,12 +57,16 @@ vi.mock('./scripting/runner', () => ({
   errorText: (e: unknown) => (e instanceof Error ? e.message : String(e)),
   ScriptRun: class {
     cardRemoved = vi.fn(() => this.callbacks.done({ error: 'removed', durationMs: 0 }));
+    stop = vi.fn(() => this.callbacks.done({ stopped: true, durationMs: 0 }));
+    log = (text: string) => this.callbacks.log(text, 'info');
+    finish = (result: RunResult) => this.callbacks.done(result);
     constructor(
       _code: string,
       readonly reader: ReaderInfo,
       readonly session: number,
       _step: boolean,
       private callbacks: RunCallbacks,
+      readonly source?: ExchangeSource,
     ) {
       fake.runs.push(this);
     }
@@ -114,6 +138,59 @@ describe('work on a card ends with the card', () => {
     expect(get().explorer.status).toBe('done');
     fake.readersChanged([reader()]);
     expect(get().explorer).toEqual({ status: 'idle' });
+  });
+
+  it('runs a script for an agent, and sends back what it logged', async () => {
+    const request = { id: 7, name: 'agent script', code: 'x', reader: reader(1), session: 1 };
+    fake.runScript({ ...request, timeoutMs: 60_000 });
+    const [run] = fake.runs;
+    expect(run).toMatchObject({ session: 1, source: 'mcp' });
+    expect(get().run).toMatchObject({ script: 'agent script' });
+
+    // One script at a time: a second is turned away, and the user's Run does nothing.
+    fake.runScript({ ...request, id: 8, timeoutMs: 60_000 });
+    runScript('a.ts');
+    expect(fake.runs).toHaveLength(1);
+    await vi.waitFor(() => expect(fake.api.scriptFinished).toHaveBeenCalledOnce());
+    expect(fake.api.scriptFinished.mock.lastCall).toMatchObject([8, { error: /Another script/ }]);
+
+    run!.log('hello');
+    run!.finish({ durationMs: 5 });
+    await vi.waitFor(() => expect(fake.api.scriptFinished).toHaveBeenCalledTimes(2));
+    expect(fake.api.scriptFinished.mock.lastCall).toEqual([
+      7,
+      { output: [{ text: 'hello', level: 'info' }], durationMs: 5 },
+    ]);
+    expect(get().run).toBeUndefined();
+    expect(get().output.map((o) => o.text)).toEqual(
+      expect.arrayContaining(['▶ agent script on R, run by an agent', 'hello', '✔ Done in 5 ms']),
+    );
+  });
+
+  it("stops an agent's script that runs too long, or whose card goes", async () => {
+    vi.useFakeTimers();
+    try {
+      const request = { name: 'agent script', code: 'x', reader: reader(1), session: 1 };
+      fake.runScript({ ...request, id: 1, timeoutMs: 1000 });
+      vi.advanceTimersByTime(999);
+      expect(fake.runs[0]!.stop).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      await vi.waitFor(() => expect(fake.api.scriptFinished).toHaveBeenCalledOnce());
+      expect(fake.api.scriptFinished.mock.lastCall![1]).toMatchObject({
+        stopped: true,
+        timedOut: true,
+      });
+
+      fake.runScript({ ...request, id: 2, timeoutMs: 1000 });
+      fake.readersChanged([reader(2)]);
+      await vi.waitFor(() => expect(fake.api.scriptFinished).toHaveBeenCalledTimes(2));
+      expect(fake.api.scriptFinished.mock.lastCall![1]).toMatchObject({ error: 'removed' });
+      // The timer went with the run: nothing is stopped later.
+      vi.advanceTimersByTime(5000);
+      expect(fake.runs[1]!.stop).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stops a script when its card goes', () => {

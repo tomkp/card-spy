@@ -31,6 +31,8 @@ const api: CardSpyApi = {
   getMcpStatus: () => ipcRenderer.invoke(Channels.getMcpStatus),
   configureMcp: (change) => ipcRenderer.invoke(Channels.configureMcp, change),
   onMcpChanged: (listener) => subscribe(Channels.mcpChanged, listener),
+  onRunScript: (listener) => subscribe(Channels.runScript, listener),
+  scriptFinished: (id, result) => ipcRenderer.invoke(Channels.scriptFinished, id, result),
 };
 
 contextBridge.exposeInMainWorld('cardspy', api);

@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Channels } from '@shared/channels';
 import icon from '../../resources/icon.png?asset';
-import type { ExchangeSource } from '@shared/types';
+import type { AgentScriptRequest, AgentScriptResult, ExchangeSource } from '@shared/types';
 import { DeviceManager } from './devices';
 import { McpService } from './mcp/service';
 import { Workspace } from './workspace';
@@ -16,9 +16,36 @@ const mcp = new McpService({
   devices,
   workspace,
   workspaceChanged: () => broadcast(Channels.workspaceChanged, undefined),
+  runScript,
   file: join(app.getPath('userData'), 'mcp.json'),
   version: app.getVersion(),
 });
+
+/** Scripts an agent asked for that a window is running, by request id. */
+const scripts = new Map<number, (result: AgentScriptResult) => void>();
+let nextScript = 1;
+
+/**
+ * Has a window run a script for an agent. Scripts run there, in the worker the user's own run in:
+ * it has no access to files or Node, and the user sees the run and can stop it.
+ */
+function runScript(request: Omit<AgentScriptRequest, 'id'>): Promise<AgentScriptResult> {
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+  if (!win) throw new Error('Card Spy has no window open, and scripts run in its window');
+  const id = nextScript++;
+  return new Promise((resolve, reject) => {
+    const closed = () => {
+      scripts.delete(id);
+      reject(new Error('The Card Spy window was closed while the script ran'));
+    };
+    win.once('closed', closed);
+    scripts.set(id, (result) => {
+      win.off('closed', closed);
+      resolve(result);
+    });
+    win.webContents.send(Channels.runScript, { ...request, id });
+  });
+}
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -60,8 +87,11 @@ function registerIpc(): void {
   ipcMain.handle(Channels.listReaders, () => devices.listReaders());
   ipcMain.handle(
     Channels.transmit,
-    (_e, readerId: string, session: number, command: string, source: ExchangeSource) =>
-      devices.transmit(readerId, session, command, source),
+    (_e, readerId: string, session: number, command: string, source: ExchangeSource) => {
+      // A script an agent runs sends from the window, and is held to the agent's limits here.
+      if (source === 'mcp') mcp.guard(readerId, command);
+      return devices.transmit(readerId, session, command, source);
+    },
   );
   ipcMain.handle(Channels.resetCard, (_e, readerId: string, session: number, cold?: boolean) =>
     devices.resetCard(readerId, session, cold),
@@ -83,6 +113,10 @@ function registerIpc(): void {
   ipcMain.handle(Channels.saveVirtualCard, (_e, definition) => workspace.saveCard(definition));
   ipcMain.handle(Channels.deleteVirtualCard, (_e, id: string) => workspace.deleteCard(id));
   ipcMain.handle(Channels.revealWorkspace, () => shell.openPath(workspace.root));
+  ipcMain.handle(Channels.scriptFinished, (_e, id: number, result: AgentScriptResult) => {
+    scripts.get(id)?.(result);
+    scripts.delete(id);
+  });
   ipcMain.handle(Channels.getMcpStatus, () => mcp.status());
   ipcMain.handle(
     Channels.configureMcp,

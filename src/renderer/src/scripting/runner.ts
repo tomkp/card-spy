@@ -1,4 +1,4 @@
-import { cardRemoved, type ReaderInfo } from '@shared/types';
+import { cardRemoved, type ExchangeSource, type ReaderInfo } from '@shared/types';
 import type { HostMessage, WorkerMessage } from './protocol';
 import ScriptWorker from './worker?worker';
 
@@ -31,6 +31,8 @@ export class ScriptRun {
     readonly session: number,
     step: boolean,
     private callbacks: RunCallbacks,
+    /** How its APDUs are tagged in the trace: "mcp" for a script an agent runs. */
+    private source: ExchangeSource = 'script',
   ) {
     this.worker.onmessage = (event: MessageEvent<WorkerMessage>) => void this.handle(event.data);
     this.worker.onerror = (event) =>
@@ -60,7 +62,7 @@ export class ScriptRun {
             this.reader.id,
             this.session,
             message.command,
-            'script',
+            this.source,
           );
           this.send({ type: 'transmit-result', id: message.id, response });
         } catch (e) {

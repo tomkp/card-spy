@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromHex } from '@shared/hex';
-import type { ExchangeEntry } from '@shared/types';
+import type { AgentScriptRequest, AgentScriptResult, ExchangeEntry } from '@shared/types';
 import { DeviceManager, type Smartcard } from '../devices';
 import { Workspace } from '../workspace';
 import { McpService } from './service';
@@ -62,7 +62,20 @@ async function setup() {
   await workspace.init();
   const file = join(dir, 'mcp.json');
   const workspaceChanged = vi.fn();
-  const service = new McpService({ devices, workspace, workspaceChanged, file, version: '1.2.3' });
+  const runScript = vi.fn(
+    async (_request: Omit<AgentScriptRequest, 'id'>): Promise<AgentScriptResult> => ({
+      output: [{ text: 'hello', level: 'info' }],
+      durationMs: 12.4,
+    }),
+  );
+  const service = new McpService({
+    devices,
+    workspace,
+    workspaceChanged,
+    runScript,
+    file,
+    version: '1.2.3',
+  });
   cleanups.push(() => service.stop());
   await service.start();
   // Port 0 takes a free one; the default could belong to a running Card Spy.
@@ -91,7 +104,7 @@ async function setup() {
     const { result } = await rpc('tools/call', { name, arguments: args });
     return { text: result.content[0].text as string, isError: result.isError === true };
   };
-  return { devices, service, status, file, sent, post, rpc, call, workspaceChanged };
+  return { devices, service, status, file, sent, post, rpc, call, workspaceChanged, runScript };
 }
 
 describe('MCP server', () => {
@@ -102,6 +115,7 @@ describe('MCP server', () => {
       devices: new DeviceManager(),
       workspace: new Workspace(dir),
       workspaceChanged: () => {},
+      runScript: async () => ({ output: [], durationMs: 0 }),
       file: join(dir, 'mcp.json'),
       version: '1.2.3',
     };
@@ -171,6 +185,8 @@ describe('MCP server', () => {
       'list_virtual_cards',
       'insert_virtual_card',
       'eject_virtual_card',
+      'script_api',
+      'run_script',
       'record_virtual_card',
       'decode_tlv',
       'decode_atr',
@@ -253,6 +269,73 @@ describe('MCP server', () => {
     expect((await call('explore_card', { reader: 'virtual:0' })).text).toBe(original);
   });
 
+  it('describes the script API, and names the workspace scripts', async () => {
+    const { call } = await setup();
+    const api = (await call('script_api')).text;
+    expect(api).toContain('declare const card: {');
+    expect(api).toContain('run_script runs by name: aid-scan.ts, hello.ts, read-emv.ts');
+  });
+
+  it('runs a script against a card, from code or by name', async () => {
+    const { call, runScript, devices } = await setup();
+    const ran = await call('run_script', { code: "log('hello')", timeout_seconds: 5 });
+    expect(ran).toEqual({ text: 'hello\nDone in 12 ms.', isError: false });
+    const r = devices.listReaders().find((reader) => reader.name === 'R')!;
+    expect(runScript).toHaveBeenLastCalledWith({
+      name: 'agent script',
+      code: "log('hello')",
+      reader: r,
+      session: r.card!.session,
+      timeoutMs: 5000,
+    });
+
+    await call('run_script', { name: 'hello.ts', timeout_seconds: 9999 });
+    expect(runScript.mock.lastCall![0]).toMatchObject({ name: 'hello.ts', timeoutMs: 300_000 });
+    expect(runScript.mock.lastCall![0].code).toContain('card.');
+
+    const missing = await call('run_script', { name: 'nope.ts' });
+    expect(missing.isError).toBe(true);
+    expect(missing.text).toContain('No script "nope.ts" in the workspace. There: aid-scan.ts');
+    for (const args of [{}, { code: 'x', name: 'hello.ts' }]) {
+      expect((await call('run_script', args)).text).toBe('Give either "code" or "name"');
+    }
+    expect(runScript).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports a script that failed, timed out or was stopped as an error, with its output', async () => {
+    const { call, runScript } = await setup();
+    const output = [
+      { text: 'one', level: 'info' as const },
+      { text: 'two', level: 'error' as const },
+    ];
+    runScript.mockResolvedValueOnce({ output, error: 'Boom', line: 3, durationMs: 5 });
+    expect(await call('run_script', { code: 'x' })).toEqual({
+      text: 'one\nerror: two\nFailed at line 3: Boom',
+      isError: true,
+    });
+    runScript.mockResolvedValueOnce({ output: [], stopped: true, timedOut: true, durationMs: 5 });
+    expect((await call('run_script', { code: 'x', timeout_seconds: 2 })).text).toBe(
+      'Stopped: it was still running after 2 s.',
+    );
+    runScript.mockResolvedValueOnce({ output: [], stopped: true, durationMs: 40 });
+    expect(await call('run_script', { code: 'x' })).toEqual({
+      text: 'Stopped by the user after 40 ms.',
+      isError: true,
+    });
+    runScript.mockRejectedValueOnce(new Error('Card Spy has no window open'));
+    expect((await call('run_script', { code: 'x' })).isError).toBe(true);
+  });
+
+  it("holds a script's commands to the same limits as transmit", async () => {
+    const { service } = await setup();
+    const verify = '0020008008241234FFFFFFFFFF';
+    expect(() => service.guard('pcsc:R', '00B2010C00')).not.toThrow();
+    expect(() => service.guard('pcsc:R', verify)).toThrow(/^Not sent: VERIFY can change the card/);
+    expect(() => service.guard('virtual:0', verify)).not.toThrow();
+    await service.configure({ allowWrites: true });
+    expect(() => service.guard('pcsc:R', verify)).not.toThrow();
+  });
+
   it('sends only reads to a real card', async () => {
     const { call, sent } = await setup();
     const read = await call('transmit', { reader: 'R', apdu: '00B2010C00' });
@@ -283,6 +366,7 @@ describe('MCP server', () => {
       devices,
       workspace: new Workspace(join(file, '..', 'workspace')),
       workspaceChanged: () => {},
+      runScript: async () => ({ output: [], durationMs: 0 }),
       file,
       version: '1.2.3',
     });
@@ -349,6 +433,7 @@ describe('MCP server', () => {
       devices,
       workspace: new Workspace(dir),
       workspaceChanged: () => {},
+      runScript: async () => ({ output: [], durationMs: 0 }),
       file: other,
       version: '1.2.3',
     });
