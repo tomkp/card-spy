@@ -1,6 +1,7 @@
 import { revealWorkspace } from '../actions';
 import { selectedReader, useStore } from '../store';
 import { Icon } from './icons';
+import { McpButton } from './McpDialog';
 
 export function StatusBar() {
   const root = useStore((s) => s.workspace?.root);
@@ -26,6 +27,7 @@ export function StatusBar() {
           : 'No reader'}
       </span>
       <span>{exchanges} trace entries</span>
+      <McpButton />
       {root && (
         <button className="statusbar-link" onClick={revealWorkspace} title={`Open ${root}`}>
           <Icon name="folder" size={12} /> Workspace

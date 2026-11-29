@@ -5,12 +5,20 @@ import { Channels } from '@shared/channels';
 import icon from '../../resources/icon.png?asset';
 import type { ExchangeSource } from '@shared/types';
 import { DeviceManager } from './devices';
+import { McpService } from './mcp/service';
 import { Workspace } from './workspace';
 
 const devices = new DeviceManager();
 const workspace = new Workspace(
   process.env.CARDSPY_WORKSPACE ?? join(homedir(), 'Documents', 'Card Spy'),
 );
+const mcp = new McpService({
+  devices,
+  workspace,
+  workspaceChanged: () => broadcast(Channels.workspaceChanged, undefined),
+  file: join(app.getPath('userData'), 'mcp.json'),
+  version: app.getVersion(),
+});
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -75,6 +83,11 @@ function registerIpc(): void {
   ipcMain.handle(Channels.saveVirtualCard, (_e, definition) => workspace.saveCard(definition));
   ipcMain.handle(Channels.deleteVirtualCard, (_e, id: string) => workspace.deleteCard(id));
   ipcMain.handle(Channels.revealWorkspace, () => shell.openPath(workspace.root));
+  ipcMain.handle(Channels.getMcpStatus, () => mcp.status());
+  ipcMain.handle(
+    Channels.configureMcp,
+    (_e, change: { enabled?: boolean; allowWrites?: boolean }) => mcp.configure(change ?? {}),
+  );
 }
 
 function broadcast(channel: string, value: unknown): void {
@@ -88,8 +101,10 @@ app.whenReady().then(async () => {
   registerIpc();
   devices.on('readers', (readers) => broadcast(Channels.readersChanged, readers));
   devices.on('trace', (entry) => broadcast(Channels.traceEntry, entry));
+  mcp.on('changed', (status) => broadcast(Channels.mcpChanged, status));
   createWindow();
   await devices.start();
+  await mcp.start();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -100,4 +115,7 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-app.on('will-quit', () => devices.stop());
+app.on('will-quit', () => {
+  void mcp.stop();
+  devices.stop();
+});

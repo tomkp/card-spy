@@ -228,7 +228,7 @@ function TraceList({ filter }: { filter: string }) {
       {rows.length === 0 && (
         <div className="empty" style={{ padding: 14 }}>
           {trace.length === 0
-            ? 'Every APDU sent to a card appears here: from the console below, the explorer and scripts.'
+            ? 'Every APDU sent to a card appears here: from the console below, the explorer, scripts and AI agents.'
             : 'Nothing matches the filter.'}
         </div>
       )}
