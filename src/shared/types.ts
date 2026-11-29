@@ -1,7 +1,7 @@
 import type { VirtualCardDefinition } from './virtual/definition';
 
 /** Who sent an APDU. Shown in the trace so you can tell your own commands from automated ones. */
-export type ExchangeSource = 'console' | 'explorer' | 'script' | 'system';
+export type ExchangeSource = 'console' | 'explorer' | 'script' | 'mcp' | 'system';
 
 export type ReaderKind = 'pcsc' | 'virtual';
 
@@ -90,6 +90,22 @@ export interface WorkspaceListing {
   cards: VirtualCardFile[];
 }
 
+/** The MCP server, which lets an AI agent use the readers. */
+export interface McpStatus {
+  /** Whether the user has turned it on. */
+  enabled: boolean;
+  /** Whether commands that can change a card may go to a hardware reader. */
+  allowWrites: boolean;
+  /** False while enabled when it couldn't start; `error` then says why. */
+  running: boolean;
+  url: string;
+  /** Sent by the agent as `Authorization: Bearer <token>`. */
+  token: string;
+  error?: string;
+}
+
+export const MCP_DEFAULT_PORT = 7816;
+
 /** Everything the renderer can ask of the main process. Exposed as `window.cardspy` by the preload. */
 export interface CardSpyApi {
   listReaders(): Promise<ReaderInfo[]>;
@@ -122,6 +138,10 @@ export interface CardSpyApi {
   saveVirtualCard(definition: VirtualCardDefinition): Promise<string>;
   deleteVirtualCard(id: string): Promise<void>;
   revealWorkspace(): Promise<void>;
+
+  getMcpStatus(): Promise<McpStatus>;
+  configureMcp(change: { enabled?: boolean; allowWrites?: boolean }): Promise<McpStatus>;
+  onMcpChanged(listener: (status: McpStatus) => void): () => void;
 }
 
 export const VIRTUAL_READER_ID = 'virtual:0';

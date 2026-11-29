@@ -3,6 +3,7 @@ import { BottomPanel } from './components/BottomPanel';
 import { DialogHost } from './components/Dialog';
 import { EditorArea } from './components/EditorArea';
 import { Inspector } from './components/Inspector';
+import { McpDialogHost } from './components/McpDialog';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TitleBar } from './components/TitleBar';
@@ -35,6 +36,7 @@ export function App() {
       </div>
       <StatusBar />
       <DialogHost />
+      <McpDialogHost />
     </div>
   );
 }

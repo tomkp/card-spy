@@ -34,6 +34,18 @@ scripts/*.ts      your scripts (the examples are copied here on first run)
 cards/*.json      virtual cards you've recorded or written
 ```
 
+## Use it from an AI agent
+
+Card Spy has a [Model Context Protocol](https://modelcontextprotocol.io) server, so an agent such as Claude Code can use your readers: list them, send APDUs, explore a card, read the trace, insert virtual cards, and decode TLV, ATRs and NDEF. Everything it sends shows in the trace, tagged `mcp`.
+
+It is off until you turn it on: click **MCP** in the status bar. The dialog gives the command that adds it to Claude Code; any client that speaks MCP over HTTP can use the same URL and `Authorization` header.
+
+- It listens on `127.0.0.1:7816` only, and a request needs the token from the dialog. Web pages are turned away.
+- Cards in hardware readers are read-only to an agent unless you allow more in the dialog: a command that could change a card (VERIFY with a PIN, a write, GENERATE AC, anything it doesn't know) isn't sent. Virtual cards take any command.
+- What an agent reads from a card goes to the company that runs its model.
+
+The settings, token and port are in `mcp.json` in the app's data folder (`~/Library/Application Support/Card Spy` on macOS); change `port` there if 7816 is taken.
+
 ## Releases and the website
 
 Releases are built by GitHub Actions when a version tag is pushed; [RELEASING.md](RELEASING.md) has the steps and the one-time signing setup. The website is `site/`, published by the Pages workflow. Its screenshots come from `npm run build && npm run screenshots`, which uses only the demo virtual cards. The app icon is `build/icon.svg`; run `npm run icons` after changing it.

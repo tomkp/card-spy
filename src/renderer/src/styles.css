@@ -267,6 +267,24 @@ input {
   color: var(--text);
 }
 
+.mcp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.mcp-on .mcp-dot {
+  background: var(--ok);
+  opacity: 1;
+}
+
+.mcp-error .mcp-dot {
+  background: var(--warn);
+  opacity: 1;
+}
+
 .statusbar .grow {
   flex: 1;
   overflow: hidden;
@@ -671,6 +689,10 @@ input {
   color: var(--tag);
 }
 
+.src.src-mcp {
+  color: var(--warn);
+}
+
 .sw {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -1047,6 +1069,60 @@ input {
 
 .dialog input:focus {
   border-color: var(--accent);
+}
+
+.mcp-dialog {
+  width: 520px;
+  outline: none;
+}
+
+.dialog code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.dialog .option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.dialog .option input {
+  flex: none;
+  width: auto;
+  height: auto;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+
+.dialog .option small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.mcp-problem {
+  color: var(--warn) !important;
+}
+
+.mcp-command {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.mcp-command code {
+  flex: 1;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .dialog .buttons {
