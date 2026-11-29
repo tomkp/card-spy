@@ -6,7 +6,7 @@
     <title>Card Spy: a smartcard and NFC IDE</title>
     <meta
       name="description"
-      content="Card Spy is a desktop app for working with smartcards and NFC tags: send APDUs, explore cards, write scripts and replay recorded cards."
+      content="Card Spy is a desktop app for working with smartcards and NFC tags: send APDUs, explore cards, write scripts, replay recorded cards, and let an AI agent use your readers over MCP."
     />
     <meta name="theme-color" content="#121a24" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)" />
@@ -26,6 +26,7 @@
       </a>
       <nav>
         <a href="#features">Features</a>
+        <a href="#agents">AI agents</a>
         <a href="#download">Download</a>
         <a href="https://github.com/tomkp/card-spy">GitHub</a>
       </nav>
@@ -140,6 +141,127 @@ log(fci.tlv());</code></pre>
             />
           </picture>
         </figure>
+      </section>
+
+      <section id="agents" class="feature flip">
+        <div class="copy">
+          <p class="eyebrow">AI agents</p>
+          <h2>Let an agent use your readers</h2>
+          <p>
+            Card Spy has a <a href="https://modelcontextprotocol.io">Model Context Protocol</a>
+            server. Turn it on, and an agent such as Claude Code can list your readers, send APDUs,
+            explore a card, run scripts and work with virtual cards.
+          </p>
+          <p>
+            Everything it sends appears in the trace beside your own commands, tagged
+            <code>mcp</code>, so you can see what it did and pick up where it left off.
+          </p>
+          <p class="since">In Card Spy 3.1 and later.</p>
+        </div>
+        <figure class="shot">
+          <picture>
+            <source srcset="screenshots/mcp-dark.webp" media="(prefers-color-scheme: dark)" />
+            <img
+              src="screenshots/mcp-light.webp"
+              width="2000"
+              height="1250"
+              loading="lazy"
+              alt="A card explored by hand, then commands from an agent in the same trace, tagged mcp, with one of them decoded in the inspector."
+            />
+          </picture>
+        </figure>
+      </section>
+
+      <section class="agents">
+        <figure class="exchange">
+          <p class="asked">What's on the card in the reader?</p>
+          <div class="answer">
+            <p>
+              It's a Visa debit card with one payment application, <code>A0000000031010</code>,
+              labelled VISA DEBIT, listed in the contact payment directory.
+            </p>
+            <p>
+              The records give the card number 4761&nbsp;7390&nbsp;0101&nbsp;0010 in the name
+              TEST/CARDHOLDER, valid from January 2024 to December 2029, issued in the UK in
+              pounds. It prefers an offline plaintext PIN, then online PIN, then signature.
+            </p>
+            <p>
+              The PIN has 3 tries left. The transaction counter is at 42, and the card's own log
+              holds its last three transactions, the latest for £12.50.
+            </p>
+          </div>
+          <figcaption>An example, from the demo Visa card that comes with Card Spy.</figcaption>
+        </figure>
+        <div>
+          <h3>Things to ask</h3>
+          <ol class="questions">
+            <li>What's on this card?</li>
+            <li>Which applications does it have, and how do their records differ?</li>
+            <li>Write a script that reads every record and lists the tags it finds, and run it.</li>
+            <li>Why did my last SELECT come back 6A82?</li>
+            <li>Record this card, so I can carry on without the reader.</li>
+            <li>Make a virtual card that answers like a PIV card, and test my script against it.</li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="agents setup">
+        <div>
+          <h3>Set it up</h3>
+          <ol class="steps">
+            <li>
+              <strong>Turn it on.</strong> Click <strong>MCP</strong> in the status bar and tick
+              <em>Let agents on this computer connect</em>.
+            </li>
+            <li>
+              <strong>Tell your agent.</strong> The dialog shows a command that adds Card Spy to
+              Claude Code. Copy it and run it in a terminal. Any other client that speaks MCP over
+              HTTP needs the same URL and <code>Authorization</code> header.
+            </li>
+            <li>
+              <strong>Ask.</strong> Start a new session, put a card in a reader or insert a virtual
+              one, and ask what's on it.
+            </li>
+          </ol>
+          <p class="note">Card Spy has to be running for the agent to reach it.</p>
+        </div>
+        <figure class="shot dialog-shot">
+          <picture>
+            <source srcset="screenshots/mcp-dialog-dark.webp" media="(prefers-color-scheme: dark)" />
+            <img
+              src="screenshots/mcp-dialog-light.webp"
+              width="1040"
+              height="1002"
+              loading="lazy"
+              alt="The MCP dialog: a tick box to let agents connect, another to allow commands that can change a real card, and the command that adds Card Spy to Claude Code."
+            />
+          </picture>
+        </figure>
+      </section>
+
+      <section class="grid">
+        <div>
+          <h3>Real cards are read-only</h3>
+          <p>
+            An agent can read a card in a hardware reader, but a command that could change it, such
+            as a PIN try or a write, isn't sent unless you allow it. Virtual cards take anything.
+            Exploring a payment card does advance its transaction counter, as it does when you do it.
+          </p>
+        </div>
+        <div>
+          <h3>Only on your computer</h3>
+          <p>
+            The server is off until you turn it on. It listens on this computer alone, needs a token
+            that Card Spy makes for you, and turns web pages away.
+          </p>
+        </div>
+        <div>
+          <h3>What leaves your computer</h3>
+          <p>
+            What an agent reads from a card, such as a card number or a name, goes to the company
+            that runs its model. A PIN you typed yourself is hidden from an agent reading the trace.
+          </p>
+        </div>
       </section>
 
       <section class="grid">

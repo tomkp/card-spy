@@ -273,6 +273,89 @@ h3 {
   font-size: 16px;
 }
 
+/* ---- AI agents ---- */
+
+.since {
+  font-size: 14px;
+  color: var(--faint) !important;
+}
+
+.agents {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: 56px;
+  align-items: start;
+  padding: 0 0 72px;
+}
+
+.agents > * {
+  min-width: 0;
+}
+
+.agents.setup {
+  grid-template-columns: 5fr 7fr;
+  align-items: center;
+}
+
+.exchange {
+  margin: 0;
+}
+
+.asked {
+  width: fit-content;
+  max-width: 85%;
+  margin: 0 0 14px auto;
+  padding: 10px 16px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--button);
+  color: var(--button-text);
+}
+
+.answer {
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 4px 16px 16px 16px;
+  background: var(--surface);
+  font-size: 16px;
+}
+
+.answer p {
+  margin: 0 0 12px;
+}
+
+.answer p:last-child {
+  margin-bottom: 0;
+}
+
+.exchange figcaption {
+  margin-top: 10px;
+  color: var(--faint);
+  font-size: 14px;
+}
+
+.questions,
+.steps {
+  margin: 12px 0 0;
+  padding-left: 22px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.questions li,
+.steps li {
+  margin-bottom: 10px;
+  padding-left: 4px;
+}
+
+.steps strong {
+  color: var(--text);
+}
+
+.dialog-shot {
+  max-width: 520px;
+  justify-self: center;
+}
+
 /* ---- Download ---- */
 
 .download {
@@ -348,6 +431,8 @@ footer p {
 @media (max-width: 860px) {
   .feature,
   .feature.flip,
+  .agents,
+  .agents.setup,
   .grid,
   .platforms {
     grid-template-columns: 1fr;
