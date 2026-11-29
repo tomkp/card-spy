@@ -3,6 +3,7 @@
 // from a real card can appear. Run `npm run build` first. Images are resized and encoded as WebP by
 // the app's own Chromium, so no image tools are needed.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
@@ -12,9 +13,38 @@ const root = new URL('..', import.meta.url).pathname;
 const outDir = join(root, 'site/screenshots');
 const MAX_WIDTH = 2000;
 
+// The MCP scene shows the server's address, so it has to be on its usual port, and the token in
+// the picture is this made-up one rather than anybody's.
+const MCP_PORT = 7816;
+const MCP_TOKEN = 'the-token-Card-Spy-made-for-you';
+
+/** Calls one of the app's MCP tools, as an agent would. */
+async function agent(name, args = {}) {
+  const response = await fetch(`http://127.0.0.1:${MCP_PORT}/mcp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${MCP_TOKEN}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  });
+  const { result } = await response.json();
+  if (!result || result.isError) throw new Error(`${name}: ${result?.content[0].text ?? response.status}`);
+}
+
+const portInUse = await new Promise((resolve) => {
+  const socket = connect(MCP_PORT, '127.0.0.1');
+  socket.once('connect', () => resolve(true)).once('error', () => resolve(false));
+  socket.once('close', () => socket.destroy());
+});
+if (portInUse) {
+  throw new Error(`Port ${MCP_PORT} is in use: quit Card Spy (or what else has it) and run this again.`);
+}
+
 async function scenes(theme) {
   const workspace = mkdtempSync(join(tmpdir(), 'card-spy-shots-'));
   const userData = mkdtempSync(join(tmpdir(), 'card-spy-shots-data-'));
+  writeFileSync(
+    join(userData, 'mcp.json'),
+    JSON.stringify({ enabled: true, token: MCP_TOKEN, port: MCP_PORT }),
+  );
   const app = await electron.launch({
     executablePath: electronPath,
     // A fresh settings folder too, so the pictures don't depend on this machine's (MCP on or off).
@@ -27,10 +57,11 @@ async function scenes(theme) {
   await win.waitForSelector('.titlebar');
   await win.waitForTimeout(500);
 
-  const shot = async (name) => {
+  // The whole window, or just the element `only` matches.
+  const shot = async (name, only) => {
     await win.mouse.move(5, 5); // no hover effects in the picture
     await win.waitForTimeout(400);
-    const png = await win.screenshot();
+    const png = await (only ? win.locator(only) : win).screenshot();
     const webp = await win.evaluate(
       async ({ data, maxWidth }) => {
         const img = new Image();
@@ -88,6 +119,24 @@ async function scenes(theme) {
   await win.click('.tree-row:has-text("NDEF message")');
   await win.click('.seg-btn:has-text("Trace")');
   await shot('nfc');
+
+  // 5. An agent at work: the demo Visa explored by hand, then commands and a script from an agent
+  //    over MCP, one of them selected. Then the dialog that turns the server on.
+  await win.click('.panel.side .list-item:has-text("Demo Visa Debit")');
+  await win.click('button:has-text("Explore card")');
+  await win.waitForSelector('.tree-row:has-text("Transaction log")');
+  await agent('transmit', { apdu: '00A4040007A000000003101000' });
+  await agent('transmit', { apdu: '80CA9F3600' });
+  await agent('run_script', {
+    code: "for (const tag of ['9F13', '9F17']) log(emv.tagName(tag), (await card.getData(tag)).hex);",
+  });
+  await win.click('.seg-btn:has-text("Trace")');
+  await win.click('.trace-row:has-text("9F17") >> nth=-1');
+  await shot('mcp');
+  await win.click('.statusbar-link:has-text("MCP")');
+  await win.waitForSelector('.mcp-command');
+  await shot('mcp-dialog', '.mcp-dialog');
+  await win.keyboard.press('Escape');
 
   await app.close();
   rmSync(workspace, { recursive: true, force: true });
