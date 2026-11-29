@@ -61,7 +61,8 @@ async function setup(settings: { allowWrites?: boolean } = {}) {
   const workspace = new Workspace(join(dir, 'workspace'));
   await workspace.init();
   const file = join(dir, 'mcp.json');
-  const service = new McpService({ devices, workspace, file, version: '1.2.3' });
+  const workspaceChanged = vi.fn();
+  const service = new McpService({ devices, workspace, workspaceChanged, file, version: '1.2.3' });
   cleanups.push(() => service.stop());
   await service.start();
   // Port 0 takes a free one; the default could belong to a running Card Spy.
@@ -90,7 +91,7 @@ async function setup(settings: { allowWrites?: boolean } = {}) {
     const { result } = await rpc('tools/call', { name, arguments: args });
     return { text: result.content[0].text as string, isError: result.isError === true };
   };
-  return { devices, service, status, file, sent, post, rpc, call };
+  return { devices, service, status, file, sent, post, rpc, call, workspaceChanged };
 }
 
 describe('MCP server', () => {
@@ -100,6 +101,7 @@ describe('MCP server', () => {
     const options = {
       devices: new DeviceManager(),
       workspace: new Workspace(dir),
+      workspaceChanged: () => {},
       file: join(dir, 'mcp.json'),
       version: '1.2.3',
     };
@@ -169,6 +171,7 @@ describe('MCP server', () => {
       'list_virtual_cards',
       'insert_virtual_card',
       'eject_virtual_card',
+      'record_virtual_card',
       'decode_tlv',
       'decode_atr',
       'decode_ndef',
@@ -222,6 +225,24 @@ describe('MCP server', () => {
     expect(write).toMatchObject({ isError: false });
     expect(write.text).toContain('SW 9000');
     expect((await call('insert_virtual_card', { definition: { name: 'x' } })).isError).toBe(true);
+  });
+
+  it('records a card as a virtual card that answers the same', async () => {
+    const { call, workspaceChanged } = await setup();
+    await call('insert_virtual_card', { id: 'builtin:1' });
+    const empty = await call('record_virtual_card', { name: 'Copy', reader: 'virtual:0' });
+    expect(empty.isError).toBe(true);
+    expect(empty.text).toContain('has answered nothing yet');
+    expect(workspaceChanged).not.toHaveBeenCalled();
+
+    const original = (await call('explore_card', { reader: 'virtual:0' })).text;
+    const saved = await call('record_virtual_card', { name: 'Copy', reader: 'virtual:0' });
+    expect(saved.text).toMatch(/^Saved "Copy" as Copy\.json: \d+ rules from \d+ exchanges\.$/);
+    expect(workspaceChanged).toHaveBeenCalledOnce();
+    expect((await call('list_virtual_cards')).text).toContain('Copy.json  Copy');
+
+    await call('insert_virtual_card', { id: 'Copy.json' });
+    expect((await call('explore_card', { reader: 'virtual:0' })).text).toBe(original);
   });
 
   it('sends only reads to a real card', async () => {
@@ -286,6 +307,7 @@ describe('MCP server', () => {
     const second = new McpService({
       devices,
       workspace: new Workspace(dir),
+      workspaceChanged: () => {},
       file: other,
       version: '1.2.3',
     });

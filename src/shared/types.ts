@@ -138,6 +138,8 @@ export interface CardSpyApi {
   saveVirtualCard(definition: VirtualCardDefinition): Promise<string>;
   deleteVirtualCard(id: string): Promise<void>;
   revealWorkspace(): Promise<void>;
+  /** Something other than this window changed the workspace's files: an agent saved a card. */
+  onWorkspaceChanged(listener: () => void): () => void;
 
   getMcpStatus(): Promise<McpStatus>;
   configureMcp(change: { enabled?: boolean; allowWrites?: boolean }): Promise<McpStatus>;

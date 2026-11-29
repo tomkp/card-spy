@@ -51,6 +51,8 @@ export async function init(): Promise<void> {
     queued.push(entry);
   });
 
+  api.onWorkspaceChanged(() => void refreshWorkspace());
+
   const [, , workspace] = await Promise.all([
     api.listReaders().then(readersChanged),
     api.getTrace().then((trace) => {

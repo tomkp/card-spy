@@ -16,6 +16,7 @@ export const Channels = {
   saveVirtualCard: 'workspace:save-card',
   deleteVirtualCard: 'workspace:delete-card',
   revealWorkspace: 'workspace:reveal',
+  workspaceChanged: 'workspace:changed',
   getMcpStatus: 'mcp:status',
   configureMcp: 'mcp:configure',
   mcpChanged: 'mcp:changed',

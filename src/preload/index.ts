@@ -27,6 +27,7 @@ const api: CardSpyApi = {
   saveVirtualCard: (definition) => ipcRenderer.invoke(Channels.saveVirtualCard, definition),
   deleteVirtualCard: (id) => ipcRenderer.invoke(Channels.deleteVirtualCard, id),
   revealWorkspace: () => ipcRenderer.invoke(Channels.revealWorkspace),
+  onWorkspaceChanged: (listener) => subscribe<void>(Channels.workspaceChanged, listener),
   getMcpStatus: () => ipcRenderer.invoke(Channels.getMcpStatus),
   configureMcp: (change) => ipcRenderer.invoke(Channels.configureMcp, change),
   onMcpChanged: (listener) => subscribe(Channels.mcpChanged, listener),

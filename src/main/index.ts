@@ -15,6 +15,7 @@ const workspace = new Workspace(
 const mcp = new McpService({
   devices,
   workspace,
+  workspaceChanged: () => broadcast(Channels.workspaceChanged, undefined),
   file: join(app.getPath('userData'), 'mcp.json'),
   version: app.getVersion(),
 });

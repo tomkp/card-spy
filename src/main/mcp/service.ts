@@ -106,6 +106,7 @@ export class McpService extends EventEmitter<{ changed: [McpStatus] }> {
       tools: createTools({
         devices: this.options.devices,
         workspace: this.options.workspace,
+        workspaceChanged: this.options.workspaceChanged,
         allowWrites: () => this.settings.allowWrites,
       }),
     });

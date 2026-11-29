@@ -12,6 +12,7 @@ const fake = vi.hoisted(() => {
       listReaders: vi.fn(async (): Promise<ReaderInfo[]> => []),
       getTrace: vi.fn(async (): Promise<TraceEntry[]> => []),
       listWorkspace: vi.fn(async () => ({ root: '', scripts: [], cards: [] })),
+      onWorkspaceChanged: vi.fn((_listener: () => void) => () => {}),
       onReadersChanged: vi.fn((listener: (readers: ReaderInfo[]) => void) => {
         fake.readersChanged = listener;
         return () => {};

@@ -36,7 +36,7 @@ cards/*.json      virtual cards you've recorded or written
 
 ## Use it from an AI agent
 
-Card Spy has a [Model Context Protocol](https://modelcontextprotocol.io) server, so an agent such as Claude Code can use your readers: list them, send APDUs, explore a card, read the trace, insert virtual cards, and decode TLV, ATRs and NDEF. Everything it sends shows in the trace, tagged `mcp`.
+Card Spy has a [Model Context Protocol](https://modelcontextprotocol.io) server, so an agent such as Claude Code can use your readers: list them, send APDUs, explore a card, read the trace, insert virtual cards, record a real card as a virtual one, and decode TLV, ATRs and NDEF. Everything it sends shows in the trace, tagged `mcp`.
 
 It is off until you turn it on: click **MCP** in the status bar. The dialog gives the command that adds it to Claude Code; any client that speaks MCP over HTTP can use the same URL and `Authorization` header.
 

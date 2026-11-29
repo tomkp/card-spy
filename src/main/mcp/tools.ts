@@ -9,6 +9,7 @@ import { readOnlyRefusal } from '@shared/read-only';
 import { describeSw } from '@shared/sw';
 import { looksLikeTlv } from '@shared/tlv';
 import type { CardInfo, ReaderInfo, TraceEntry } from '@shared/types';
+import { recordVirtualCard, sessionExchanges } from '@shared/virtual/recorder';
 import type { DeviceManager } from '../devices';
 import type { Workspace } from '../workspace';
 import type { McpTool } from './server';
@@ -16,6 +17,8 @@ import type { McpTool } from './server';
 export interface ToolContext {
   devices: DeviceManager;
   workspace: Workspace;
+  /** Called after a tool changes the workspace's files, so the app can show them. */
+  workspaceChanged: () => void;
   /** Whether commands that can change a card may go to a hardware reader. Asked on every call. */
   allowWrites: () => boolean;
 }
@@ -279,6 +282,43 @@ export function createTools(ctx: ToolContext): McpTool[] {
       call: async () => {
         devices.ejectVirtualCard();
         return 'The virtual reader is empty.';
+      },
+    },
+    {
+      name: 'record_virtual_card',
+      title: 'Record a virtual card',
+      description:
+        'Saves a card as a virtual card that replays it: every command the card has answered since it went in the reader (from you, the user, scripts and the explorer; see get_trace) becomes a rule. ' +
+        'So read what matters first, with explore_card or transmit. Returns the id to give insert_virtual_card. A card saved before under the same name is replaced.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'What to call the virtual card.' },
+          ...READER_ARG,
+        },
+        required: ['name'],
+      },
+      readOnly: false,
+      call: async (args) => {
+        const name = text(args, 'name');
+        const reader = cardIn(args);
+        const exchanges = sessionExchanges(devices.getTrace(), reader.card.session);
+        if (!exchanges.length) {
+          throw new Error(
+            `The card in ${reader.name} has answered nothing yet, so there is nothing to record. Read it first, with explore_card or transmit.`,
+          );
+        }
+        const definition = recordVirtualCard({
+          name,
+          atr: reader.card.atr,
+          interface: parseAtr(fromHex(reader.card.atr)).contactless ? 'contactless' : 'contact',
+          exchanges,
+          description: `Recorded from ${reader.name} on ${new Date().toLocaleString()}`,
+        });
+        const id = await workspace.saveCard(definition);
+        ctx.workspaceChanged();
+        const rules = definition.model.kind === 'apdu' ? definition.model.rules.length : 0;
+        return `Saved "${name}" as ${id}: ${rules} rules from ${exchanges.length} exchanges.`;
       },
     },
     {
