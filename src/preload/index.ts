@@ -31,6 +31,9 @@ const api: CardSpyApi = {
   getMcpStatus: () => ipcRenderer.invoke(Channels.getMcpStatus),
   configureMcp: (change) => ipcRenderer.invoke(Channels.configureMcp, change),
   onMcpChanged: (listener) => subscribe(Channels.mcpChanged, listener),
+  getUpdateStatus: () => ipcRenderer.invoke(Channels.getUpdateStatus),
+  onUpdateChanged: (listener) => subscribe(Channels.updateChanged, listener),
+  installUpdate: () => ipcRenderer.invoke(Channels.installUpdate),
   onRunScript: (listener) => subscribe(Channels.runScript, listener),
   scriptFinished: (id, result) => ipcRenderer.invoke(Channels.scriptFinished, id, result),
 };

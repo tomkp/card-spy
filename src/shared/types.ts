@@ -106,6 +106,21 @@ export interface McpStatus {
 
 export const MCP_DEFAULT_PORT = 7816;
 
+/** Where the app is with keeping itself up to date. */
+export type UpdateStatus =
+  | { state: 'idle' }
+  /** The user asked for a check and it hasn't answered yet. */
+  | { state: 'checking' }
+  /** The user asked for a check and this version is the newest. */
+  | { state: 'current'; version: string }
+  | { state: 'downloading'; version: string; percent: number }
+  /** Downloaded: it is installed when the app quits, or now if the user restarts. */
+  | { state: 'ready'; version: string }
+  /** A new version this install can't fetch for itself; `url` is where to get it. */
+  | { state: 'available'; version: string; url: string }
+  /** A check the user asked for didn't work. */
+  | { state: 'failed'; message: string };
+
 /** A script an agent asked for. It runs in the window, like the user's own, where it can be seen. */
 export interface AgentScriptRequest {
   id: number;
@@ -169,6 +184,10 @@ export interface CardSpyApi {
   getMcpStatus(): Promise<McpStatus>;
   configureMcp(change: { enabled?: boolean; allowWrites?: boolean }): Promise<McpStatus>;
   onMcpChanged(listener: (status: McpStatus) => void): () => void;
+  getUpdateStatus(): Promise<UpdateStatus>;
+  onUpdateChanged(listener: (status: UpdateStatus) => void): () => void;
+  /** Restarts into a downloaded update. */
+  installUpdate(): Promise<void>;
   /** An agent wants a script run; answer with `scriptFinished` and the request's id. */
   onRunScript(listener: (request: AgentScriptRequest) => void): () => void;
   scriptFinished(id: number, result: AgentScriptResult): Promise<void>;
