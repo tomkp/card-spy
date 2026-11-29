@@ -8,15 +8,25 @@ import { parseNdefMessage, type NdefRecord } from '@shared/ndef';
 import { readOnlyRefusal } from '@shared/read-only';
 import { describeSw } from '@shared/sw';
 import { looksLikeTlv } from '@shared/tlv';
-import type { CardInfo, ExchangeEntry, ReaderInfo, TraceEntry } from '@shared/types';
+import type {
+  AgentScriptRequest,
+  AgentScriptResult,
+  CardInfo,
+  ExchangeEntry,
+  ReaderInfo,
+  TraceEntry,
+} from '@shared/types';
 import { recordVirtualCard, sessionExchanges } from '@shared/virtual/recorder';
 import type { DeviceManager } from '../devices';
 import type { Workspace } from '../workspace';
 import type { McpTool } from './server';
+import scriptApi from '../../renderer/src/scripting/script-globals.d.ts?raw';
 
 export interface ToolContext {
   devices: DeviceManager;
   workspace: Workspace;
+  /** Runs a script where the user's own run, and resolves when it ends. Throws if it can't start. */
+  runScript: (request: Omit<AgentScriptRequest, 'id'>) => Promise<AgentScriptResult>;
   /** Called after a tool changes the workspace's files, so the app can show them. */
   workspaceChanged: () => void;
   /** Whether commands that can change a card may go to a hardware reader. Asked on every call. */
@@ -50,6 +60,25 @@ const HEX_ARG = (what: string) => ({
   properties: { hex: { type: 'string', description: what } },
   required: ['hex'],
 });
+
+/**
+ * Why an agent may not send `command` to the card in `reader`, or undefined if it may: a real card
+ * takes only commands that read, unless the user has allowed more.
+ */
+export function refusal(
+  reader: ReaderInfo,
+  command: Uint8Array,
+  allowWrites: boolean,
+): string | undefined {
+  if (reader.kind !== 'pcsc' || allowWrites) return undefined;
+  const why = readOnlyRefusal(command);
+  return (
+    why &&
+    `Not sent: ${why}, and ${reader.name} holds a real card. ` +
+      'Only the user can allow this, with "Allow commands that can change a card" in the MCP dialog of Card Spy. ' +
+      'A virtual card takes any command.'
+  );
+}
 
 export function createTools(ctx: ToolContext): McpTool[] {
   const { devices, workspace } = ctx;
@@ -130,16 +159,8 @@ export function createTools(ctx: ToolContext): McpTool[] {
       call: async (args) => {
         const command = fromHex(text(args, 'apdu'));
         const reader = cardIn(args);
-        if (reader.kind === 'pcsc' && !ctx.allowWrites()) {
-          const refusal = readOnlyRefusal(command);
-          if (refusal) {
-            throw new Error(
-              `Not sent: ${refusal}, and ${reader.name} holds a real card. ` +
-                'Only the user can allow this, with "Allow commands that can change a card" in the MCP dialog of Card Spy. ' +
-                'A virtual card takes any command.',
-            );
-          }
-        }
+        const why = refusal(reader, command, ctx.allowWrites());
+        if (why) throw new Error(why);
         const log: string[] = [];
         const transmit = transmitter(reader, log);
         const response =
@@ -286,6 +307,81 @@ export function createTools(ctx: ToolContext): McpTool[] {
       call: async () => {
         devices.ejectVirtualCard();
         return 'The virtual reader is empty.';
+      },
+    },
+    {
+      name: 'script_api',
+      title: 'Script API',
+      description:
+        'Returns the API that scripts for run_script are written against, as TypeScript declarations (card.send, card.select, tlv, emv, ndef, log and so on), and the names of the scripts in the workspace. Read it before writing a script.',
+      inputSchema: { type: 'object', properties: {} },
+      readOnly: true,
+      call: async () => {
+        const { scripts } = await workspace.list();
+        const names = scripts.map((s) => s.name).join(', ') || 'none';
+        return `${scriptApi}\n// Scripts in the workspace, which run_script runs by name: ${names}`;
+      },
+    },
+    {
+      name: 'run_script',
+      title: 'Run a script',
+      description:
+        'Runs a TypeScript script against a card and returns what it logged and how it ended. Give the code, or the name of a script in the workspace. ' +
+        'The script is a module with top-level await and the globals from script_api; it cannot import modules or reach files or Node. ' +
+        'It runs in Card Spy, where the user sees its output and can stop it, and only one script runs at a time. ' +
+        'Its APDUs appear in the trace tagged "mcp", and on a hardware reader those that can change the card are refused as in transmit: the send then throws in the script. ' +
+        'Use it for anything with a loop or logic; for a single APDU, transmit is simpler.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          code: {
+            type: 'string',
+            description:
+              'The script, e.g. "const r = await card.select(\'A0000000031010\'); log(r.swHex, r.status);"',
+          },
+          name: { type: 'string', description: 'A workspace script instead, e.g. "read-emv.ts".' },
+          ...READER_ARG,
+          timeout_seconds: {
+            type: 'integer',
+            description: 'Stop the script after this long, 1 to 300. Default 30.',
+          },
+        },
+      },
+      readOnly: false,
+      call: async (args) => {
+        const name = optionalText(args, 'name');
+        let code = optionalText(args, 'code');
+        if ((name === undefined) === (code === undefined)) {
+          throw new Error('Give either "code" or "name"');
+        }
+        if (name !== undefined) {
+          const { scripts } = await workspace.list();
+          code = scripts.find((s) => s.name === name)?.content;
+          if (code === undefined) {
+            const names = scripts.map((s) => s.name).join(', ') || 'none';
+            throw new Error(`No script "${name}" in the workspace. There: ${names}`);
+          }
+        }
+        const reader = cardIn(args);
+        const seconds = Math.min(300, Math.max(1, optionalInteger(args, 'timeout_seconds') ?? 30));
+        const result = await ctx.runScript({
+          name: name ?? 'agent script',
+          code: code!,
+          reader,
+          session: reader.card.session,
+          timeoutMs: seconds * 1000,
+        });
+
+        const lines = result.output.map((o) => (o.level === 'error' ? `error: ${o.text}` : o.text));
+        const time = `${Math.round(result.durationMs)} ms`;
+        if (result.timedOut) lines.push(`Stopped: it was still running after ${seconds} s.`);
+        else if (result.stopped) lines.push(`Stopped by the user after ${time}.`);
+        else if (result.error) {
+          lines.push(`Failed${result.line ? ` at line ${result.line}` : ''}: ${result.error}`);
+        } else lines.push(`Done in ${time}.`);
+        const text = lines.join('\n');
+        if (result.error || result.stopped) throw new Error(text);
+        return text;
       },
     },
     {

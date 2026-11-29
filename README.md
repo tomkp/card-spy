@@ -36,12 +36,13 @@ cards/*.json      virtual cards you've recorded or written
 
 ## Use it from an AI agent
 
-Card Spy has a [Model Context Protocol](https://modelcontextprotocol.io) server, so an agent such as Claude Code can use your readers: list them, send APDUs, explore a card, read the trace, insert virtual cards, record a real card as a virtual one, and decode TLV, ATRs and NDEF. Everything it sends shows in the trace, tagged `mcp`.
+Card Spy has a [Model Context Protocol](https://modelcontextprotocol.io) server, so an agent such as Claude Code can use your readers: list them, send APDUs, explore a card, read the trace, run scripts, insert virtual cards, record a real card as a virtual one, and decode TLV, ATRs and NDEF. Everything it sends shows in the trace, tagged `mcp`.
 
 It is off until you turn it on: click **MCP** in the status bar. The dialog gives the command that adds it to Claude Code; any client that speaks MCP over HTTP can use the same URL and `Authorization` header.
 
 - It listens on `127.0.0.1:7816` only, and a request needs the token from the dialog. Web pages are turned away.
 - Cards in hardware readers are read-only to an agent unless you allow more in the dialog, which lasts until Card Spy is closed: a command that could change a card (VERIFY with a PIN, a write, GENERATE AC, anything it doesn't know) isn't sent. Virtual cards take any command. GET PROCESSING OPTIONS is let through, as nothing much can be read from a payment card without it: it advances the card's transaction counter by one, and exploring a card sends it once per payment application.
+- A script an agent runs is run in the app like your own: its output shows in the Output panel, **Stop** ends it, and its commands are held to the same read-only rule.
 - What an agent reads from a card goes to the company that runs its model. A PIN or key in a command you sent yourself is hidden from an agent that reads the trace.
 
 Whether it is on, the token and the port are in `mcp.json` in the app's data folder (`~/Library/Application Support/Card Spy` on macOS); change `port` there if 7816 is taken.

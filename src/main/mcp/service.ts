@@ -3,7 +3,8 @@ import { EventEmitter } from 'node:events';
 import { readFile, writeFile } from 'node:fs/promises';
 import { MCP_DEFAULT_PORT, type McpStatus } from '@shared/types';
 import { MCP_PATH, McpServer } from './server';
-import { createTools, INSTRUCTIONS, type ToolContext } from './tools';
+import { fromHex } from '@shared/hex';
+import { createTools, INSTRUCTIONS, refusal, type ToolContext } from './tools';
 
 interface Settings {
   enabled: boolean;
@@ -81,6 +82,16 @@ export class McpService extends EventEmitter<{ changed: [McpStatus] }> {
     });
   }
 
+  /**
+   * Throws if an agent may not send `command` (hex) to the card in a reader. For what an agent
+   * sends without calling a tool: the APDUs of a script it runs.
+   */
+  guard(readerId: string, command: string): void {
+    const reader = this.options.devices.listReaders().find((r) => r.id === readerId);
+    const why = reader && refusal(reader, fromHex(command), this.allowWrites);
+    if (why) throw new Error(why);
+  }
+
   stop(): Promise<McpStatus> {
     return this.enqueue(() => this.close());
   }
@@ -109,6 +120,7 @@ export class McpService extends EventEmitter<{ changed: [McpStatus] }> {
         devices: this.options.devices,
         workspace: this.options.workspace,
         workspaceChanged: this.options.workspaceChanged,
+        runScript: this.options.runScript,
         allowWrites: () => this.allowWrites,
       }),
     });
